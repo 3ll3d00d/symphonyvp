@@ -617,7 +617,8 @@ function audioText(a) {
   if (a.setting === 'off' || a.state === 'off') return 'off';
   if (a.state === 'not_running') return 'the audio service is not running';
   if (a.state === 'no_input') return 'no sound at the input';
-  const what = `${AUDIO_KIND[a.kind] ?? a.kind}, ${a.rate / 1000} kHz` + (a.kind === 'pcm' ? `, ${a.channels} channels` : '');
+  const what = `${AUDIO_KIND[a.kind] ?? a.kind}, ${a.rate / 1000} kHz` + (a.kind === 'pcm' ? `, ${a.channels} channels` : '') +
+    (a.as_pcm ? ', out as 8 channel PCM' : '');
   return a.state === 'running' ? `${what}, ${a.delay_ms} ms late (the picture: ${a.picture_ms} ms)` : `${what}, starting`;
 }
 

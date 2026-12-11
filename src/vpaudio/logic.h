@@ -94,15 +94,21 @@ struct va_route {
 };
 
 /* channels and hbr (the input's audio packets are high bit rate ones) as the
- * receiver reports them. */
-static inline struct va_route va_route_of(int kind, int rate, int channels, int hbr)
+ * receiver reports them. hbr_pcm: a high bit rate bitstream (Dolby TrueHD or
+ * MAT, DTS-HD Master Audio) goes out labelled as eight channels of PCM, its
+ * samples still bit for bit. HBR and 8 channels at 192 kHz take the same room
+ * on the link, so nothing is lost; a capture card that takes multichannel PCM
+ * but not high bit rate packets then gets the bursts, and finds them by their
+ * preambles in the top 16 bits of each sample. */
+static inline struct va_route va_route_of(int kind, int rate, int channels, int hbr, int hbr_pcm)
 {
 	struct va_route r;
 
 	r.tdm = hbr || channels > 2;
 	r.channels = r.tdm ? 8 : 2;
 	if (r.tdm)
-		r.codec = kind == VA_TRUEHD ? VA_CODEC_TRUEHD : kind == VA_DTSHD ? VA_CODEC_DTSHD_MA : VA_CODEC_MULTI_PCM;
+		r.codec = hbr_pcm ? VA_CODEC_MULTI_PCM :
+			  kind == VA_TRUEHD ? VA_CODEC_TRUEHD : kind == VA_DTSHD ? VA_CODEC_DTSHD_MA : VA_CODEC_MULTI_PCM;
 	else
 		r.codec = kind == VA_AC3 ? VA_CODEC_AC3 : kind == VA_DTS ? VA_CODEC_DTS :
 			  kind == VA_EAC3 ? VA_CODEC_EAC3 : kind == VA_DTSHD ? VA_CODEC_DTSHD :

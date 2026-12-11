@@ -51,7 +51,9 @@ class VpaudioLogicTest(unittest.TestCase):
 
     def test_output_route(self):
         self.check('route_stereo', 'route_stereo_high_rate', 'route_ac3', 'route_dts', 'route_eac3',
-                   'route_multichannel', 'route_truehd', 'route_dtshd_ma', 'route_hbr_unknown_yet')
+                   'route_multichannel', 'route_truehd', 'route_dtshd_ma', 'route_hbr_unknown_yet',
+                   'route_truehd_as_pcm', 'route_dtshd_ma_as_pcm', 'route_eac3_as_pcm_untouched',
+                   'route_ac3_as_pcm_untouched')
 
     def test_ring(self):
         self.check('delay_frames', 'ring_push', 'ring_peek', 'ring_wrap_push', 'ring_full', 'ring_order', 'ring_clear')

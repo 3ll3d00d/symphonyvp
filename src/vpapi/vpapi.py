@@ -263,6 +263,14 @@ PROCESSOR_SCHEMA = [
      'help': "Added to the sound's delay, for what happens after the box: a display that is "
              'slower than the sound system needs more (a positive figure), one that is quicker '
              'less. The sound is never held for less than 50 ms.'},
+    {'key': 'audio_hbr', 'group': 'AUDIO', 'label': 'High Bit Rate Audio', 'type': 'choice',
+     'choices': [['pass', 'As It Is'], ['pcm', 'As 8 Channel PCM']], 'default': 'pass', 'when': {'audio': 'on'},
+     'help': 'Dolby TrueHD and Atmos (Dolby MAT) and DTS-HD Master Audio arrive as high bit rate '
+             'audio. As It Is: they go out the same way, for an AV receiver. As 8 Channel PCM: the '
+             'same bits go out labelled as eight channels of 192 kHz PCM, for a capture card '
+             'that takes multichannel PCM but not high bit rate audio. Nothing is decoded: the '
+             'card\'s software has to find the bitstream in the samples. Not for an AV receiver, '
+             'which would play it as noise.'},
     {'key': 'edid_mode', 'group': 'INPUT', 'label': 'Input EDID', 'type': 'choice',
      'choices': [['follow', 'Follow Display'], ['builtin', 'Built-in'], ['custom', 'Custom']],
      'default': 'follow',
@@ -761,7 +769,8 @@ class Store:
         """vpaudio's file: whether it carries the sound, and the delay it holds
         (it reads the file again when it changes)."""
         text = (f"enabled={1 if self.data['processor'].get('audio', 'on') == 'on' else 0}\n"
-                f"delay_ms={self.audio_delay_ms()}\n")
+                f"delay_ms={self.audio_delay_ms()}\n"
+                f"hbr_pcm={1 if self.data['processor'].get('audio_hbr', 'pass') == 'pcm' else 0}\n")
         os.makedirs(self.run_dir, exist_ok=True)
         path = os.path.join(self.run_dir, 'audio.conf')
         if read_text(path) != text:
@@ -1105,7 +1114,7 @@ class Live:
             try:
                 with open(os.path.join(os.path.dirname(self.status_path), 'audio.json')) as f:
                     live = json.load(f)
-                audio.update({k: live[k] for k in ('state', 'rate', 'channels', 'kind', 'output',
+                audio.update({k: live[k] for k in ('state', 'rate', 'channels', 'kind', 'output', 'as_pcm',
                                                    'measured_ms', 'trim_ppm', 'restarts') if k in live})
             except (OSError, ValueError):
                 audio['state'] = 'not_running'

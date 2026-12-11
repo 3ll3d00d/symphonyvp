@@ -251,11 +251,15 @@ class StoreTest(unittest.TestCase):
             f.write('0\n')
         s = vpapi.Store(self.settings, self.run, kernel_params=self.params, tonemap_params=tm)
 
-        def audio():
+        def conf():
             with open(os.path.join(self.run, 'audio.conf')) as f:
-                d = dict(l.strip().split('=', 1) for l in f)
+                return dict(l.strip().split('=', 1) for l in f)
+
+        def audio():
+            d = conf()
             return int(d['enabled']), int(d['delay_ms'])
         self.assertEqual(audio(), (1, 125), "on by default; no input seen yet: the box's 3 frames at 24 Hz")
+        self.assertEqual(conf()['hbr_pcm'], '0', 'high bit rate audio passed on as it is by default')
         s.follow_rate(60)
         self.assertEqual(audio(), (1, 50), 'the 3 frames at 60 Hz, though the look-ahead did not change')
         s.change(lambda d: d['processor'].update(lookahead_ms=150))
@@ -269,8 +273,11 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(audio(), (1, 220))
         s.change(lambda d: d['processor'].update(audio_offset=-200, lookahead_ms=0))
         self.assertEqual(audio(), (1, 0), 'never negative (vpaudio holds its least)')
-        s.change(lambda d: d['processor'].update(audio='off', audio_offset=0))
+        s.change(lambda d: d['processor'].update(audio_hbr='pcm'))
+        self.assertEqual(conf()['hbr_pcm'], '1')
+        s.change(lambda d: d['processor'].update(audio='off', audio_offset=0, audio_hbr='pass'))
         self.assertEqual(audio(), (0, 50))
+        self.assertEqual(conf()['hbr_pcm'], '0')
         path = os.path.join(self.run, 'audio.conf')
         ino = os.stat(path).st_ino
         s.change(lambda d: d['processor'].update(osd_timeout=20))
@@ -561,6 +568,14 @@ class ApiTest(unittest.TestCase):
         a = self.call('GET', '/api/status')[1]['audio']
         self.assertEqual(a['delay_ms'], a['picture_ms'] + 40)
         self.assertEqual(self.call('PATCH', '/api/processor', {'audio_offset': 900})[0], 400)
+        self.assertEqual(self.call('PATCH', '/api/processor', {'audio_hbr': 'pcm'})[0], 200)
+        self.assertEqual(self.call('PATCH', '/api/processor', {'audio_hbr': 'mat'})[0], 400)
+        with open(os.path.join(self.run, 'audio.json'), 'w') as f:
+            json.dump({'state': 'running', 'rate': 192000, 'channels': 8, 'hbr': True, 'kind': 'truehd',
+                       'output': 'tdm', 'as_pcm': True, 'delay_ms': 125, 'measured_ms': 125.0, 'trim_ppm': 0.0,
+                       'restarts': 0}, f)
+        a = self.call('GET', '/api/status')[1]['audio']
+        self.assertEqual((a['kind'], a['output'], a['as_pcm']), ('truehd', 'tdm', True))
 
     def test_export_import_round_trip(self):
         pid = self.call('GET', '/api/settings')[1]['profiles'][0]['id']

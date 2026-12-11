@@ -211,6 +211,15 @@ the output carries no sound, for a setup where the sound takes another path.
 happens after the box: a display slower than the sound system needs a
 positive figure, a quicker one a negative one.
 
+**High Bit Rate Audio** is for a capture card after the box. Dolby TrueHD and
+Atmos (Dolby MAT) and DTS-HD Master Audio arrive as high bit rate audio, which
+some capture cards do not take. As It Is (the default) passes it on unchanged,
+for an AV receiver. As 8 Channel PCM sends the same bits labelled as eight
+channels of 192 kHz PCM, which takes exactly the same room on the HDMI link:
+nothing is decoded or lost, and the capture software finds the bitstream in
+the samples (IEC 61937 bursts in the top 16 bits of each sample). Leave it on
+As It Is for an AV receiver, which would play the samples as noise.
+
 ## Light Modulation (projectors)
 
 **Setup > Projector light**, experimental, off by default. While HDR is tone mapped,

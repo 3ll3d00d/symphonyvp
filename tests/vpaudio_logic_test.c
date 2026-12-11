@@ -93,25 +93,34 @@ static void test_route(void)
 {
 	struct va_route r;
 
-	r = va_route_of(VA_PCM, 48000, 2, 0);
+	r = va_route_of(VA_PCM, 48000, 2, 0, 0);
 	CHECK("route_stereo", !r.tdm && r.channels == 2 && r.codec == VA_CODEC_PCM, "tdm %d ch %d codec %d", r.tdm, r.channels, r.codec);
-	r = va_route_of(VA_PCM, 96000, 2, 0);
+	r = va_route_of(VA_PCM, 96000, 2, 0, 0);
 	CHECK("route_stereo_high_rate", !r.tdm && r.codec == VA_CODEC_HIGH_SR_PCM, "tdm %d codec %d", r.tdm, r.codec);
-	r = va_route_of(VA_AC3, 48000, 2, 0);
+	r = va_route_of(VA_AC3, 48000, 2, 0, 0);
 	CHECK("route_ac3", !r.tdm && r.channels == 2 && r.codec == VA_CODEC_AC3, "tdm %d codec %d", r.tdm, r.codec);
-	r = va_route_of(VA_DTS, 48000, 2, 0);
+	r = va_route_of(VA_DTS, 48000, 2, 0, 0);
 	CHECK("route_dts", !r.tdm && r.codec == VA_CODEC_DTS, "tdm %d codec %d", r.tdm, r.codec);
-	r = va_route_of(VA_EAC3, 192000, 2, 0);
+	r = va_route_of(VA_EAC3, 192000, 2, 0, 0);
 	CHECK("route_eac3", !r.tdm && r.codec == VA_CODEC_EAC3, "tdm %d codec %d", r.tdm, r.codec);
-	r = va_route_of(VA_PCM, 48000, 6, 0);
+	r = va_route_of(VA_PCM, 48000, 6, 0, 0);
 	CHECK("route_multichannel", r.tdm && r.channels == 8 && r.codec == VA_CODEC_MULTI_PCM, "tdm %d ch %d codec %d", r.tdm, r.channels, r.codec);
-	r = va_route_of(VA_TRUEHD, 192000, 8, 1);
+	r = va_route_of(VA_TRUEHD, 192000, 8, 1, 0);
 	CHECK("route_truehd", r.tdm && r.channels == 8 && r.codec == VA_CODEC_TRUEHD, "tdm %d codec %d", r.tdm, r.codec);
-	r = va_route_of(VA_DTSHD, 192000, 8, 1);
+	r = va_route_of(VA_DTSHD, 192000, 8, 1, 0);
 	CHECK("route_dtshd_ma", r.tdm && r.codec == VA_CODEC_DTSHD_MA, "tdm %d codec %d", r.tdm, r.codec);
 	/* high bit rate packets before the first burst is seen: eight channels already */
-	r = va_route_of(VA_PCM, 192000, 2, 1);
+	r = va_route_of(VA_PCM, 192000, 2, 1, 0);
 	CHECK("route_hbr_unknown_yet", r.tdm && r.channels == 8, "tdm %d ch %d", r.tdm, r.channels);
+	/* hbr_pcm: the high bit rate bitstreams labelled as eight channels of PCM; the rest as before */
+	r = va_route_of(VA_TRUEHD, 192000, 8, 1, 1);
+	CHECK("route_truehd_as_pcm", r.tdm && r.channels == 8 && r.codec == VA_CODEC_MULTI_PCM, "tdm %d ch %d codec %d", r.tdm, r.channels, r.codec);
+	r = va_route_of(VA_DTSHD, 192000, 8, 1, 1);
+	CHECK("route_dtshd_ma_as_pcm", r.tdm && r.codec == VA_CODEC_MULTI_PCM, "tdm %d codec %d", r.tdm, r.codec);
+	r = va_route_of(VA_EAC3, 192000, 2, 0, 1);
+	CHECK("route_eac3_as_pcm_untouched", !r.tdm && r.codec == VA_CODEC_EAC3, "tdm %d codec %d", r.tdm, r.codec);
+	r = va_route_of(VA_AC3, 48000, 2, 0, 1);
+	CHECK("route_ac3_as_pcm_untouched", !r.tdm && r.codec == VA_CODEC_AC3, "tdm %d codec %d", r.tdm, r.codec);
 }
 
 static void test_ring(void)

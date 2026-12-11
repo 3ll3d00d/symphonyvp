@@ -11,6 +11,10 @@
  * The config (written by vpapi, read again when it changes):
  *   enabled=1        0: nothing is carried
  *   delay_ms=125     the delay to hold (VA_DELAY_MIN_MS at least)
+ *   hbr_pcm=0        1: a high bit rate bitstream (TrueHD/MAT, DTS-HD MA)
+ *                    goes out labelled as 8 channel PCM, still bit for bit,
+ *                    for a capture card that does not take high bit rate
+ *                    audio (logic.h, va_route_of)
  *
  * How: the receiver's audio is read from an ALSA capture device (device tree
  * patch 0003): "EXTN" for two channels ("Audio In Source" = FRHDMIRX, the
@@ -183,7 +187,7 @@ static int same_input(const struct input *a, const struct input *b)
 
 /* --- config and status --------------------------------------------------------- */
 struct conf {
-	int enabled, delay_ms;
+	int enabled, delay_ms, hbr_pcm;
 	time_t mtime;
 	long mtime_ns;
 };
@@ -213,9 +217,11 @@ static int read_conf(struct conf *c)
 		return 0;
 	c->enabled = 0;
 	c->delay_ms = 0;
+	c->hbr_pcm = 0;
 	while (fgets(line, sizeof(line), f)) {
 		sscanf(line, "enabled=%d", &c->enabled);
 		sscanf(line, "delay_ms=%d", &c->delay_ms);
+		sscanf(line, "hbr_pcm=%d", &c->hbr_pcm);
 	}
 	fclose(f);
 	c->mtime = st.st_mtim.tv_sec;
@@ -226,7 +232,7 @@ static int read_conf(struct conf *c)
 struct status {
 	const char *state;	/* off, no_input, starting, running */
 	struct input in;
-	int kind, tdm, delay_ms;
+	int kind, tdm, as_pcm, delay_ms;	/* as_pcm: a bitstream sent out labelled as PCM */
 	double measured_ms, ppm;
 };
 
@@ -240,9 +246,10 @@ static void write_status(const struct status *s)
 	if (!f)
 		return;
 	fprintf(f, "{\"state\": \"%s\", \"rate\": %d, \"channels\": %d, \"hbr\": %s, \"kind\": \"%s\", "
-		"\"output\": \"%s\", \"delay_ms\": %d, \"measured_ms\": %.1f, \"trim_ppm\": %.1f, \"restarts\": %ld}\n",
+		"\"output\": \"%s\", \"as_pcm\": %s, \"delay_ms\": %d, \"measured_ms\": %.1f, \"trim_ppm\": %.1f, "
+		"\"restarts\": %ld}\n",
 		s->state, s->in.rate, s->in.channels, s->in.hbr ? "true" : "false", va_kind_name[s->kind],
-		s->tdm ? "tdm" : "spdif", s->delay_ms, s->measured_ms, s->ppm, restarts);
+		s->tdm ? "tdm" : "spdif", s->as_pcm ? "true" : "false", s->delay_ms, s->measured_ms, s->ppm, restarts);
 	fclose(f);
 	rename(tmp, status_path);
 }
@@ -374,8 +381,8 @@ static double trim_set(struct trim *t, double ppm)
 /* --- one input format, until it changes ----------------------------------------- */
 static void session(const struct input *in, struct conf *conf)
 {
-	struct va_route rt = va_route_of(VA_PCM, in->rate, in->channels, in->hbr);
-	int channels = rt.channels, kind = VA_PCM, started = 0, pass = 0, frames_s = 0;
+	struct va_route rt = va_route_of(VA_PCM, in->rate, in->channels, in->hbr, conf->hbr_pcm);
+	int channels = rt.channels, kind = VA_PCM, started = 0, pass = 0, frames_s = 0, hbr_pcm = conf->hbr_pcm;
 	snd_pcm_uframes_t period, out_period;
 	snd_pcm_t *cap, *out = NULL;
 	struct va_detect det;
@@ -426,7 +433,7 @@ static void session(const struct input *in, struct conf *conf)
 			say("%s -> %s", va_kind_name[kind], va_kind_name[k]);
 			kind = k;
 			restart = started;	/* not playing yet: only the output to choose */
-			if (va_route_of(kind, in->rate, in->channels, in->hbr).channels != channels)
+			if (va_route_of(kind, in->rate, in->channels, in->hbr, hbr_pcm).channels != channels)
 				break;		/* (the route's channels follow the input alone today) */
 		}
 		va_ring_push(&ring, buf, (size_t)n);
@@ -437,7 +444,7 @@ static void session(const struct input *in, struct conf *conf)
 		}
 
 		if (!started && (long)ring.fill + waiting >= target) {
-			rt = va_route_of(kind, in->rate, in->channels, in->hbr);
+			rt = va_route_of(kind, in->rate, in->channels, in->hbr, hbr_pcm);
 			out = open_output(&rt, in->rate, &out_period);
 			if (!out) {
 				sleep(1);
@@ -449,7 +456,8 @@ static void session(const struct input *in, struct conf *conf)
 			sum_frames = 0;
 			n_sum = 0;
 			t_servo = now_s();
-			say("output: %s, %s, %d channels", rt.tdm ? "TDM" : "SPDIF", va_kind_name[kind], rt.channels);
+			say("output: %s, %s, %d channels%s", rt.tdm ? "TDM" : "SPDIF", va_kind_name[kind], rt.channels,
+			    rt.tdm && kind != VA_PCM && rt.codec == VA_CODEC_MULTI_PCM ? ", labelled as PCM" : "");
 		}
 		if (started && !restart) {
 			snd_pcm_sframes_t room = snd_pcm_avail_update(out);
@@ -488,6 +496,12 @@ static void session(const struct input *in, struct conf *conf)
 
 				if (!conf->enabled)
 					break;
+				/* the output's label is set as it opens: open it again */
+				if (conf->hbr_pcm != hbr_pcm) {
+					say("high bit rate bitstreams %s", conf->hbr_pcm ? "labelled as PCM" : "passed on as they are");
+					hbr_pcm = conf->hbr_pcm;
+					restart = started;
+				}
 				/* a few ms (the picture's delay follows the frame rate as
 				 * read, which wavers: 292, 293 ms) is taken up by the clock */
 				if (labs(t - target) * 1000 / in->rate >= VA_RETARGET_MS) {
@@ -531,6 +545,7 @@ static void session(const struct input *in, struct conf *conf)
 			st.state = started ? "running" : "starting";
 			st.kind = kind;
 			st.tdm = rt.tdm;
+			st.as_pcm = started && rt.tdm && kind != VA_PCM && rt.codec == VA_CODEC_MULTI_PCM;
 			st.delay_ms = (int)(target * 1000 / in->rate);
 			write_status(&st);
 		}

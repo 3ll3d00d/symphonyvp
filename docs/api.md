@@ -152,13 +152,17 @@ for an SDR input or with `processing` `bypass` (nothing is tone mapped):
 AUDIO: `audio`, `on` (the default: the input's sound goes out on HDMI OUT,
 held back as long as the picture) or `off` (the output carries no sound), and
 `audio_offset` (-200 to 500 ms in steps of 5, default 0: added to the sound's
-delay). `GET /api/status` reports `audio`: `setting`, `picture_ms` (how long
+delay), and `audio_hbr`, `pass` (the default: a high bit rate bitstream, Dolby
+TrueHD/MAT or DTS-HD MA, goes out as high bit rate audio) or `pcm` (the same
+bits go out labelled as 8 channels of 192 kHz PCM, for a capture card that does
+not take high bit rate audio). `GET /api/status` reports `audio`: `setting`, `picture_ms` (how long
 after a frame starts arriving it is shown: the look-ahead and the box's own 3
 frames, at the input's rate), `delay_ms` (what the sound is held: `picture_ms`
 and the offset), and from the audio service `state` (`running`, `starting`,
 `no_input`, `off`, or `not_running` when the service is not there), `rate`,
 `channels`, `kind` (`pcm`, `ac3`, `eac3`, `dts`, `dtshd`, `truehd`), `output`
-(`spdif`: the two channel path, `tdm`: the eight channel one), `measured_ms`
+(`spdif`: the two channel path, `tdm`: the eight channel one), `as_pcm` (true
+while a bitstream goes out labelled as PCM), `measured_ms`
 (the delay as measured), `trim_ppm` (the output clock's trim that holds it)
 and `restarts`.
 
